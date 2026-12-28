@@ -1,27 +1,34 @@
 import json
 import pandas as pd
 
-from portal_search import (
-    search_portal,
-    JOB_PORTALS,
-    JOB_ROLES
-)
-
+from portal_search import search_portal, JOB_PORTALS
 from timestamp_utils import validate_timestamp
-def search_jobs():
+
+
+def search_jobs(search_queries):
+
     all_jobs = []
+
     for site in JOB_PORTALS:
-        for role in JOB_ROLES:
-            print(f"Searching {site}: {role}")
+
+        for query in search_queries:
+
+            print(f"\nSearching {site}: {query}")
+
             try:
-                jobs = search_portal(site, role)
+
+                jobs = search_portal(site, query)
+
                 if not jobs.empty:
                     all_jobs.append(jobs)
+
             except Exception as error:
+
                 print(f"{site} search failed: {error}")
 
     if not all_jobs:
         return []
+
     final_jobs = pd.concat(
         all_jobs,
         ignore_index=True
@@ -30,24 +37,28 @@ def search_jobs():
     final_jobs = final_jobs.drop_duplicates(
         subset=["job_url"]
     )
-    # Convert Pandas values into JSON-safe values
+
     records = json.loads(
         final_jobs.to_json(
             orient="records",
             date_format="iso"
         )
     )
+
     eligible_jobs = []
+
     for job in records:
+
         timestamp = validate_timestamp(
             job.get("posted_at")
         )
+
         if not timestamp["eligible"]:
             continue
-        if not job.get("id"):
+
+        if not job.get("id") or not job.get("job_url"):
             continue
-        if not job.get("job_url"):
-            continue
+
         job_data = {
             "id": str(job["id"]),
             "title": job.get("title"),
@@ -67,9 +78,22 @@ def search_jobs():
         }
 
         eligible_jobs.append(job_data)
-        
+
     eligible_jobs.sort(
         key=lambda job: job["job_age_minutes"]
     )
-    print("Total eligible jobs:", len(eligible_jobs))
+
+    print("\nTotal time-eligible jobs:", len(eligible_jobs))
+
+    for job in eligible_jobs:
+
+        print("\n" + "=" * 60)
+        print("Title:", job["title"])
+        print("Company:", job["company"])
+        print("Platform:", job["site"])
+        print("Location:", job["location"])
+        print("Age:", job["job_age_minutes"], "minutes")
+        print("Job Link:", job["job_url"])
+        print("Direct Apply:", job["job_url_direct"])
+
     return eligible_jobs
