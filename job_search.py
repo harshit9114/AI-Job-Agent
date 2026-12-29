@@ -17,9 +17,11 @@ def check_experience(job):
     description = description.replace("—", "-")
     description = description.replace("**", "")
 
-    # Check clearly senior job titles
+    # Reject clearly senior-level job titles
     senior_pattern = (
-        r"\b(senior|sr\.?|principal|lead|"
+        r"\b(senior|sr\.?|principal|"
+        r"technical lead|tech lead|team lead|"
+        r"lead developer|lead engineer|"
         r"staff engineer|engineering manager|"
         r"software architect)\b"
     )
@@ -27,10 +29,9 @@ def check_experience(job):
     if re.search(senior_pattern, title):
         return False, "Senior-level job title"
 
-    # Collect experience requirements
     requirements = []
 
-    # Extract experience from Naukri job URL
+    # Extract experience from Naukri URL
     hostname = urlparse(url).hostname or ""
 
     if (
@@ -52,42 +53,86 @@ def check_experience(job):
             maximum = int(match.group(2))
 
             if minimum <= maximum:
+
                 requirements.append((
                     minimum * 12,
                     "Naukri experience range"
                 ))
 
-    # Check explicit experience requirement lines
+    # Detect experience using description context
+    section = "unknown"
+
     for line in description.splitlines():
 
         line = line.strip().lower()
+        line = re.sub(r"^[-*#•\s]+", "", line)
 
-        # Preferred experience is not mandatory
-        if re.search(
-            r"\b(preferred|desirable|optional|"
-            r"nice to have|good to have|"
-            r"advantage|not required)\b",
-            line
-        ):
+        if not line:
             continue
 
-        # Only inspect explicit experience statements
+        heading = line.rstrip(":- ").strip()
+
+        # Preferred qualification sections
+        if re.fullmatch(
+            r"(preferred|desirable|optional|nice to have|"
+            r"good to have)(\s+[\w &/]+)?",
+            heading
+        ):
+
+            section = "preferred"
+            continue
+
+        # Mandatory qualification sections
+        if re.fullmatch(
+            r"(required skills.*|required qualifications.*|"
+            r"requirements|job requirements|"
+            r"mandatory skills.*|minimum qualifications.*|"
+            r"eligibility criteria|essential qualifications|"
+            r"required experience|mandatory requirements)",
+            heading
+        ):
+
+            section = "required"
+            continue
+
+        # Reset context for unrelated sections
+        if re.fullmatch(
+            r"(responsibilities|key responsibilities|"
+            r"job responsibilities|benefits|"
+            r"about us|about the company|"
+            r"job description|job overview|"
+            r"perks|what we offer)",
+            heading
+        ):
+
+            section = "unknown"
+            continue
+
+        # Ignore lines unrelated to experience
         if not re.search(
             r"\b(experience|experienced)\b",
             line
         ):
             continue
 
-        # Avoid treating general skill descriptions
-        # as mandatory numerical requirements
-        explicit = re.search(
-            r"^(?:[-*•]\s*)?"
-            r"(?:required\s+|minimum\s+|"
-            r"total\s+|professional\s+|"
-            r"work\s+|relevant\s+)?"
-            r"experience\s*:",
+        # Preferred experience is not mandatory
+        if re.search(
+            r"\b(preferred|desirable|optional|"
+            r"nice to have|good to have|"
+            r"advantage|not required|not mandatory|"
+            r"not necessary|a plus|bonus)\b",
             line
-        )
+        ):
+            continue
+
+        # Ignore explicit alternatives and ambiguous clauses
+        if re.search(
+            r"\b(or equivalent|or freshers?|"
+            r"or relevant projects?|or internships?|"
+            r"or academic experience)\b",
+            line
+        ):
+            continue
 
         mandatory = re.search(
             r"\b(minimum|at least|must have|"
@@ -95,10 +140,46 @@ def check_experience(job):
             line
         )
 
-        if not explicit and not mandatory:
+        if section == "preferred" and not mandatory:
             continue
 
-        # Experience ranges: 0-2 years, 2-5 years
+        explicit = re.search(
+            r"^(?:required\s+|minimum\s+|"
+            r"total\s+|professional\s+|"
+            r"work\s+|relevant\s+)?"
+            r"experience\s*:",
+            line
+        )
+
+        # Detect statements such as:
+        # 2 years of hands-on experience
+        # 3+ years of software development experience
+        numeric_experience = re.search(
+            r"\d+(?:\.\d+)?\s*\+?\s*"
+            r"(years?|yrs?|months?)\s+"
+            r"(?:of\s+)?"
+            r"(?:[\w.-]+\s+){0,5}experience\b",
+            line
+        )
+
+        if not (
+            explicit
+            or mandatory
+            or section == "required"
+            or numeric_experience
+        ):
+            continue
+
+        # Ignore experience upper limits
+        if re.search(
+            r"\b(up to|maximum|at most|"
+            r"less than|no more than)\b",
+            line
+        ):
+            continue
+
+        # Experience ranges:
+        # 0-2 years, 2-5 years, 0 to 3 years
         range_match = re.search(
             r"(\d+(?:\.\d+)?)\s*"
             r"(?:-|to)\s*"
@@ -127,15 +208,8 @@ def check_experience(job):
 
             continue
 
-        # Upper limits do not establish a minimum
-        if re.search(
-            r"\b(up to|maximum|at most|"
-            r"less than|no more than)\b",
-            line
-        ):
-            continue
-
-        # Single requirements: 2 years, 1+ years
+        # Single experience requirements:
+        # 2 years, 1+ years, 6 months
         single_match = re.search(
             r"(\d+(?:\.\d+)?)\s*\+?\s*"
             r"(years?|yrs?|months?)\b",
@@ -157,12 +231,15 @@ def check_experience(job):
                 "Job description experience requirement"
             ))
 
-    # Explicit fresher wording
+    # Detect explicit fresher eligibility
     fresher_allowed = re.search(
         r"\b(freshers? (?:are )?welcome|"
         r"freshers? (?:can|may) apply|"
+        r"freshers? (?:are )?eligible|"
+        r"open to freshers?|"
         r"no experience required|"
-        r"no prior experience required)\b",
+        r"no prior experience required|"
+        r"zero experience required)\b",
         description,
         re.IGNORECASE
     )
@@ -180,20 +257,27 @@ def check_experience(job):
 
     # Conflicting requirements need AI review
     if positive and (zero_allowed or fresher_allowed):
+
         return True, "Conflicting experience - AI review"
 
-    # Reject clear positive minimum experience
+    # Reject clearly positive minimum experience
     if positive:
 
-        months, source = positive[0]
+        months, source = max(
+            positive,
+            key=lambda item: item[0]
+        )
 
         return False, (
             f"{source}: minimum {months:g} months"
         )
 
+    # Explicitly accepts zero experience
     if zero_allowed or fresher_allowed:
+
         return True, "Zero experience allowed"
 
+    # No reliable numerical requirement found
     return True, "Experience unclear - AI review"
 
 
@@ -252,7 +336,7 @@ def search_jobs(search_queries):
         if not job.get("id") or not job.get("job_url"):
             continue
 
-        # NEW: Experience eligibility pre-filter
+        # Experience eligibility pre-filter
         experience_allowed, experience_reason = (
             check_experience(job)
         )
@@ -291,17 +375,34 @@ def search_jobs(search_queries):
 
         eligible_jobs.append(job_data)
 
-    # Final timestamp check after processing
-    eligible_jobs = [
-        job for job in eligible_jobs
-        if validate_timestamp(job["posted_at"])["eligible"]
-    ]
+    # Revalidate timestamps after processing
+    final_eligible_jobs = []
+
+    for job in eligible_jobs:
+
+        timestamp = validate_timestamp(
+            job["posted_at"]
+        )
+
+        if not timestamp["eligible"]:
+            continue
+
+        job["job_age_minutes"] = (
+            timestamp["job_age_minutes"]
+        )
+
+        final_eligible_jobs.append(job)
+
+    eligible_jobs = final_eligible_jobs
 
     eligible_jobs.sort(
         key=lambda job: job["job_age_minutes"]
     )
 
-    print("\nExperience rejected:", experience_rejected)
+    print(
+        "\nExperience rejected:",
+        experience_rejected
+    )
 
     print(
         "Jobs remaining for AI matching:",
