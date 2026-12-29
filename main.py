@@ -98,7 +98,7 @@ def save_search_profile(profile: SearchProfile):
         if query.strip()
     ))
 
-    if not queries or len(queries) > 10:
+    if not queries:
 
         raise HTTPException(
             status_code=400,
