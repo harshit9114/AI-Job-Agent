@@ -108,7 +108,7 @@ def save_search_profile(profile: SearchProfile):
     if any(len(query) > 120 for query in queries):
 
         raise HTTPException(
-            status_code=400,
+            status_code= 400,
             detail="Search query is too long."
         )
 
