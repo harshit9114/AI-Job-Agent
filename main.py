@@ -1,3 +1,4 @@
+from application_detector import detect_application
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from job_search import search_jobs
