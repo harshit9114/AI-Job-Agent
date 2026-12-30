@@ -18,13 +18,16 @@ def check_experience(job):
     description = description.replace("**", "")
 
     # Reject clearly senior-level job titles
-    senior_pattern = (
-        r"\b(senior|sr\.?|principal|"
-        r"technical lead|tech lead|team lead|"
-        r"lead developer|lead engineer|"
-        r"staff engineer|engineering manager|"
-        r"software architect)\b"
-    )
+   senior_pattern = (
+    r"\b(senior|sr\.?|principal|"
+    r"technical lead|tech lead|team lead|"
+    r"tower lead|project lead|delivery lead|"
+    r"operations lead|support lead|"
+    r"module lead|lead developer|lead engineer|"
+    r"lead software engineer|staff engineer|"
+    r"engineering manager|software architect|"
+    r"associate director|vice president)\b"
+)
 
     if re.search(senior_pattern, title):
         return False, "Senior-level job title"
