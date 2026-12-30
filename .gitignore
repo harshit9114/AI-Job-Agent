@@ -1,0 +1,6 @@
+browser_sessions/
+__pycache__/
+*.pyc
+venv/
+.env
+resume.pdf
