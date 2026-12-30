@@ -7,14 +7,29 @@ from pathlib import Path
 import hashlib
 import json
 
+
 app = FastAPI()
 
 CACHE_FILE = Path(__file__).parent / "search_profile.json"
 
 
 class SearchProfile(BaseModel):
+
     resume_hash: str
     search_queries: list[str]
+
+
+class ApplicationDetectionRequest(BaseModel):
+
+    id: str
+    title: str | None = None
+    company: str | None = None
+    site: str
+    job_url: str
+    job_url_direct: str | None = None
+    verified_job_url: str
+    posted_at: str
+    is_test: bool
 
 
 def get_resume_hash(resume_text):
@@ -30,9 +45,13 @@ def load_search_profile():
         return {}
 
     try:
-        return json.loads(
+
+        profile = json.loads(
             CACHE_FILE.read_text(encoding="utf-8")
         )
+
+        return profile if isinstance(profile, dict) else {}
+
     except (ValueError, OSError):
         return {}
 
@@ -103,13 +122,13 @@ def save_search_profile(profile: SearchProfile):
 
         raise HTTPException(
             status_code=400,
-            detail="Provide between 1 and 10 search queries."
+            detail="Provide at least one search query."
         )
 
     if any(len(query) > 120 for query in queries):
 
         raise HTTPException(
-            status_code= 400,
+            status_code=400,
             detail="Search query is too long."
         )
 
@@ -156,7 +175,10 @@ def get_jobs():
 
         raise HTTPException(
             status_code=409,
-            detail="Search profile missing or outdated. Run n8n to generate queries."
+            detail=(
+                "Search profile missing or outdated. "
+                "Run n8n to generate queries."
+            )
         )
 
     print("\nUsing resume-based search queries:")
@@ -171,3 +193,13 @@ def get_jobs():
         "total_jobs": len(jobs),
         "jobs": jobs
     }
+
+
+@app.post("/detect-application")
+def detect_job_application(
+    job: ApplicationDetectionRequest
+):
+
+    return detect_application(
+        job.model_dump()
+    )
