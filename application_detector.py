@@ -427,12 +427,62 @@ def detect_application(job):
 
         return result
 
-    # 13. Preserve manual review until the exact
-    # application type can be confirmed.
+        # 13. Detect Naukri application status
+
+    controls = {
+        " ".join(text.lower().split())
+        for text in result["visible_application_controls"]
+        if isinstance(text, str)
+    }
+
+    # Already applied
+
+    if "applied" in controls and "apply" not in controls:
+
+        result["application_type"] = "manual_review"
+        result["possible_application_type"] = "already_applied"
+        result["requires_ai"] = False
+        result["requires_browser_inspection"] = False
+        result["detection_reason"] = (
+            "Already applied. Do not submit again."
+        )
+
+        return result
+
+    # External application
+
+    external_controls = {
+        "apply on company website",
+        "apply on company site",
+        "apply on employer website"
+    }
+
+    if controls.intersection(external_controls):
+
+        result["possible_application_type"] = "external_careers"
+        result["detection_reason"] = (
+            "Possible external application detected. "
+            "Destination requires verification."
+        )
+
+        return result
+
+    # Standard Naukri application
+
+    if "apply" in controls and "applied" not in controls:
+
+        result["possible_application_type"] = "portal_apply"
+        result["detection_reason"] = (
+            "Apply control detected. "
+            "Human approval required before clicking."
+        )
+
+        return result
+
+    # Unknown or conflicting application status
 
     result["detection_reason"] = (
-        "Naukri application controls inspected. "
-        "Exact application type requires confirmation."
+        "Application status could not be safely confirmed."
     )
 
     return result
