@@ -68,6 +68,7 @@ def detect_application(job):
         "job_url": job_url,
         "job_url_direct": direct_url,
         "verified_job_url": verified_url,
+        "posted_at": job.get("posted_at"),
         "application_url": "",
         "application_type": "manual_review",
         "possible_application_type": "unknown",
@@ -130,7 +131,7 @@ def detect_application(job):
         )
         return result
 
-    # 7. Check external application metadata
+    # 8. NAUKRI - EXISTING APPLICATION DETECTION
 
     if direct_url:
 
@@ -155,7 +156,7 @@ def detect_application(job):
 
             return result
 
-    # 8. Check portal-based application
+   # 9. NAUKRI PORTAL-BASED APPLICATION
 
     result["application_url"] = job_url
 

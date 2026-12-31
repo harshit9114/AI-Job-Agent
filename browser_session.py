@@ -1,5 +1,5 @@
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, Error
 import argparse
 
 
@@ -18,7 +18,9 @@ def setup_browser_session(site):
     if site not in PORTALS:
         raise ValueError("Unsupported job portal")
 
-    profile_dir = SESSION_DIR / site
+    profile_dir = SESSION_DIR / (
+        "indeed_chrome" if site == "indeed" else site
+    )
 
     profile_dir.mkdir(
         parents=True,
@@ -27,10 +29,18 @@ def setup_browser_session(site):
 
     with sync_playwright() as playwright:
 
+        browser_options = {
+            "user_data_dir": str(profile_dir),
+            "headless": False,
+            "viewport": None
+        }
+
+        if site == "indeed":
+            browser_options["channel"] = "chrome"
+            browser_options["chromium_sandbox"] = True
+
         context = playwright.chromium.launch_persistent_context(
-            user_data_dir=str(profile_dir),
-            headless=False,
-            viewport=None
+            **browser_options
         )
 
         try:
@@ -48,9 +58,17 @@ def setup_browser_session(site):
             )
 
             print("\nPortal:", site)
+
+            print(
+                "Browser:",
+                "Google Chrome" if site == "indeed"
+                else "Chromium"
+            )
+
             print("Log in manually using the browser.")
             print("Complete any verification manually.")
             print("Do not click Apply.")
+            print("Do not close the browser manually.")
 
             input(
                 "\nAfter completing login, "
@@ -59,11 +77,28 @@ def setup_browser_session(site):
 
         finally:
 
-            context.close()
+            try:
 
-        print("\nBrowser profile saved.")
+                context.close()
+
+                print("\nBrowser closed successfully.")
+
+            except Error as error:
+
+                if (
+                    "has been closed" in str(error)
+                    or "Target closed" in str(error)
+                ):
+
+                    print("\nBrowser was already closed.")
+
+                else:
+
+                    raise
+
+        print("\nBrowser session setup finished.")
         print("Profile location:", profile_dir)
-        print("Login persistence must be checked separately.")
+        print("Login persistence must be verified.")
 
 
 if __name__ == "__main__":
