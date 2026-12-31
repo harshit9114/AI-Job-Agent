@@ -131,6 +131,28 @@ def detect_application(job):
         )
         return result
 
+    # 7. INDEED - MANUAL APPLICATION
+
+    if site == "indeed":
+
+        result["application_url"] = job_url
+
+        result["application_type"] = "indeed_manual"
+
+        result["detection_source"] = "workflow_policy"
+
+        result["requires_browser_inspection"] = False
+
+        result["requires_ai"] = False
+
+        result["detection_reason"] = (
+            "Indeed job forwarded for human approval "
+            "and manual application. No automated "
+            "browser login or submission required."
+        )
+
+        return result
+
     # 8. NAUKRI - EXISTING APPLICATION DETECTION
 
     if direct_url:
