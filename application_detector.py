@@ -65,7 +65,7 @@ def belongs_to_portal(url, site):
 
 # NAUKRI BROWSER INSPECTION
 
-def inspect_naukri_listing(job_url):
+def inspect_naukri_listing(job_url, debug=False):
 
     result = {
         "browser_inspection_completed": False,
@@ -127,7 +127,16 @@ def inspect_naukri_listing(job_url):
                     timeout=10000
                 )
 
-                page.wait_for_timeout(2000)
+                page.wait_for_timeout(5000)
+
+                if debug:
+
+                    input(
+                        "\nInspect the browser page "
+                        "without clicking Apply.\n"
+                        "Press Enter in this terminal "
+                        "to continue: "
+                    )
 
                 result["browser_page_url"] = page.url
 
@@ -145,18 +154,23 @@ def inspect_naukri_listing(job_url):
                     return result
 
                 controls = page.locator(
-                    "button, a, [role='button'], "
-                    "input[type='submit']"
+                    "button, a, div, span, "
+                    "[role='button'], "
+                    "input[type='submit'], "
+                    "input[type='button']"
                 ).evaluate_all("""
                     elements => elements
 
                         .filter(element => {
+
                             const style = getComputedStyle(element);
 
                             return (
                                 element.getClientRects().length > 0 &&
-                                style.visibility !== "hidden"
+                                style.visibility !== "hidden" &&
+                                style.display !== "none"
                             );
+
                         })
 
                         .map(element => (
@@ -188,8 +202,11 @@ def inspect_naukri_listing(job_url):
             finally:
 
                 try:
+
                     context.close()
+
                 except Exception:
+
                     pass
 
     except Exception as error:
@@ -410,8 +427,8 @@ def detect_application(job):
 
         return result
 
-    # 13. Preserve manual review until we establish
-    # the precise behaviour of application controls.
+    # 13. Preserve manual review until the exact
+    # application type can be confirmed.
 
     result["detection_reason"] = (
         "Naukri application controls inspected. "
