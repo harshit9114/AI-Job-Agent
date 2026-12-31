@@ -154,15 +154,12 @@ def inspect_naukri_listing(job_url, debug=False):
                     return result
 
                 controls = page.locator(
-                    "button, a, div, span, "
-                    "[role='button'], "
+                    "button, a, [role='button'], "
                     "input[type='submit'], "
                     "input[type='button']"
                 ).evaluate_all("""
                     elements => elements
-
                         .filter(element => {
-
                             const style = getComputedStyle(element);
 
                             return (
@@ -170,24 +167,18 @@ def inspect_naukri_listing(job_url, debug=False):
                                 style.visibility !== "hidden" &&
                                 style.display !== "none"
                             );
-
                         })
-
                         .map(element => (
                             element.innerText ||
                             element.getAttribute("aria-label") ||
                             element.value ||
                             ""
                         ).trim())
-
                         .filter(text =>
-                            text.length > 0 &&
-                            text.length <= 150 &&
-                            /apply|applied|screening|questionnaire|login|sign in/i
+                            /^(apply|applied|apply on company website|apply on company site|apply on employer website|login to apply|register to apply)$/i
                                 .test(text)
                         )
                 """)
-
                 result["visible_application_controls"] = (
                     list(dict.fromkeys(controls))[:20]
                 )
@@ -427,7 +418,7 @@ def detect_application(job):
 
         return result
 
-        # 13. Detect Naukri application status
+        # 13. Classify application type
 
     controls = {
         " ".join(text.lower().split())
@@ -435,54 +426,115 @@ def detect_application(job):
         if isinstance(text, str)
     }
 
-    # Already applied
-
-    if "applied" in controls and "apply" not in controls:
-
-        result["application_type"] = "manual_review"
-        result["possible_application_type"] = "already_applied"
-        result["requires_ai"] = False
-        result["requires_browser_inspection"] = False
-        result["detection_reason"] = (
-            "Already applied. Do not submit again."
-        )
-
-        return result
-
-    # External application
-
     external_controls = {
         "apply on company website",
         "apply on company site",
         "apply on employer website"
     }
 
-    if controls.intersection(external_controls):
+    external_found = bool(
+        controls.intersection(external_controls)
+    )
+
+    apply_found = "apply" in controls
+
+    applied_found = "applied" in controls
+
+    # Conflicting application controls
+
+    if (
+        (applied_found and (apply_found or external_found))
+        or (apply_found and external_found)
+    ):
+
+        result["detection_reason"] = (
+            "Conflicting application controls. "
+            "Manual review required."
+        )
+
+        return result
+
+    # Already applied
+
+    if applied_found:
+
+        result["application_type"] = "manual_review"
+
+        result["possible_application_type"] = "already_applied"
+
+        result["detection_confirmed"] = True
+
+        result["requires_ai"] = False
+
+        result["requires_browser_inspection"] = False
+
+        result["detection_reason"] = (
+            "Already applied. Skip duplicate application."
+        )
+
+        return result
+
+    # External careers website
+
+    if external_found:
+
+        result["application_type"] = "external_careers"
 
         result["possible_application_type"] = "external_careers"
+
+        result["detection_confirmed"] = True
+
+        result["requires_ai"] = None
+
+        result["requires_browser_inspection"] = True
+
         result["detection_reason"] = (
-            "Possible external application detected. "
+            "External application control detected. "
             "Destination requires verification."
         )
 
         return result
 
-    # Standard Naukri application
+    # Normal Naukri application
 
-    if "apply" in controls and "applied" not in controls:
+    if apply_found:
+
+        result["application_type"] = "manual_review"
 
         result["possible_application_type"] = "portal_apply"
+
+        result["detection_confirmed"] = False
+
+        result["requires_ai"] = None
+
+        result["requires_browser_inspection"] = True
+
         result["detection_reason"] = (
-            "Apply control detected. "
-            "Human approval required before clicking."
+            "Internal Naukri application detected. "
+            "Direct application or screening questions "
+            "can only be confirmed after an authorized click."
         )
 
         return result
 
-    # Unknown or conflicting application status
+    # Login required
+
+    if controls.intersection({
+        "login to apply",
+        "register to apply"
+    }):
+
+        result["detection_reason"] = (
+            "Naukri login or registration required."
+        )
+
+        return result
+
+    # Unknown application method
 
     result["detection_reason"] = (
-        "Application status could not be safely confirmed."
+        "Application type could not be confirmed. "
+        "Manual review required."
     )
 
     return result
